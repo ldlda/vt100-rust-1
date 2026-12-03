@@ -282,6 +282,47 @@ impl Grid {
         Self::grow_visible_scrollback(scrollback, self.size);
     }
 
+    /// Write retained history and the drawing rows as sequential terminal
+    /// output so a receiving terminal builds its own native scrollback.
+    ///
+    /// This deliberately does not use absolute row numbers for retained rows:
+    /// the receiving terminal still has the original physical height and
+    /// would clamp cursor addresses beyond that height.
+    pub(crate) fn write_snapshot_rows_formatted(
+        &self,
+        contents: &mut String,
+        max_scrollback_rows: usize,
+    ) {
+        let scrollback_rows =
+            self.scrollback.as_ref().map(|scrollback| &scrollback.rows);
+        let scrollback_len =
+            scrollback_rows.map_or(0, alloc::collections::VecDeque::len);
+        let retained_start =
+            scrollback_len.saturating_sub(max_scrollback_rows);
+        let row_count = scrollback_len - retained_start + self.rows.len();
+        let retained_scrollback = scrollback_rows
+            .into_iter()
+            .flat_map(move |rows| rows.iter().skip(retained_start));
+        let rows = retained_scrollback.chain(self.rows.iter());
+
+        for (index, row) in rows.enumerate() {
+            crate::term::ClearAttrs.write_buf(contents);
+            let pos = row.write_snapshot_formatted(contents);
+            crate::term::ClearAttrs.write_buf(contents);
+
+            if row.wrapped() {
+                // A wrapped row may end in empty cells. Filling those cells
+                // reproduces the physical wrap without needing a cursor
+                // address outside the receiving terminal's visible height.
+                let pad =
+                    usize::from(self.size.cols().saturating_sub(pos.col));
+                contents.extend(core::iter::repeat_n(' ', pad));
+            } else if index + 1 < row_count {
+                contents.push_str("\r\n");
+            }
+        }
+    }
+
     pub fn write_contents(&self, contents: &mut String) {
         let mut wrapping = false;
         for row in self.visible_rows() {

@@ -373,6 +373,33 @@ impl Row {
         (prev_pos, prev_attrs)
     }
 
+    /// Write one physical row as independently positioned snapshot output.
+    ///
+    /// Snapshot rows are streamed into a receiving terminal to construct its
+    /// native scrollback. Each row starts at column zero with no inherited
+    /// wrapping, cursor position, or drawing attributes. The returned position
+    /// tells the caller how many cells remain before a physical wrap.
+    pub(crate) fn write_snapshot_formatted(
+        &self,
+        contents: &mut String,
+    ) -> crate::grid::Pos {
+        // Scrollback rows may have all trailing blank cells trimmed down to
+        // zero length.
+        if self.cols() == 0 {
+            return crate::grid::Pos { row: 0, col: 0 };
+        }
+        let (pos, _) = self.write_contents_formatted(
+            contents,
+            0,
+            self.cols(),
+            0,
+            false,
+            None,
+            None,
+        );
+        pos
+    }
+
     pub fn write_contents_formatted_basic(
         &self,
         writer: &mut impl alloc::fmt::Write,
