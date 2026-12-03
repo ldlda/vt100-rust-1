@@ -81,6 +81,20 @@ fn set_size() {
     );
 }
 
+#[test]
+fn resize_to_one_row_with_pending_wrap_does_not_panic() {
+    let mut parser = helpers::new(2, 177, 100);
+    parser.process(b"\x1b[2;177Hx");
+
+    // A character in the last column leaves the cursor pending a wrap. The
+    // viewport can legitimately shrink to one row before the next character.
+    helpers::set_size(parser.screen_mut(), 1, 177);
+    parser.process(b"yz");
+
+    assert_eq!(helpers::size(parser.screen()), (1, 177));
+    assert_eq!(parser.screen().contents(), "z");
+}
+
 /// The rows that don't fit on a shrinking screen are pushed off the top and
 /// into the scrollback, and pulled back out when the screen grows again.
 #[test]
